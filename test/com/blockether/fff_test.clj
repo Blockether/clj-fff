@@ -224,6 +224,26 @@
             (is (= [] (:context-before hit)))
             (is (= [] (:context-after hit)))))))))
 
+(deftest grep-enforced-time-budget-bounds-a-search-with-no-hits
+  ;; vis#438: `:time-budget-ms` alone never stopped a page with no hits, so one
+  ;; grep read every file of a large tree for minutes.
+  (let [^File dir (temp-dir "fff-grep-budget")
+        filler (str (apply str (repeat 4096 \x)) "\n")]
+    (dotimes [i 10000] (spit (io/file dir (str "file-" i ".txt")) filler))
+    (with-open [^com.blockether.fff.Fff idx (fff/create {:base-path (str dir)
+                                                         :watch? false
+                                                         :enable-content-indexing? false})]
+      (is (fff/wait-for-scan idx 30000))
+      (let [opts {:query "zzz-absent-literal" :page-limit 2000 :time-budget-ms 1}
+            bounded (fff/grep idx (assoc opts :enforce-time-budget? true))
+            unbounded (fff/grep idx opts)]
+        (testing "enforced: the page stops early and returns a resume offset"
+          (is (< (:total-files-searched bounded) 10000))
+          (is (pos? (:next-file-offset bounded))))
+        (testing "default: the budget waits for a first hit, so every file is read"
+          (is (= 10000 (:total-files-searched unbounded)))
+          (is (zero? (:next-file-offset unbounded))))))))
+
 (deftest list-directory-without-an-index
   (testing "stateless listing: bounded depth, ignore-aware, dotfiles on request"
     (let [^File dir (temp-dir "fff-list")]

@@ -51,7 +51,7 @@
                :directories          [:ptr "fff_search_directories" :ptr :ptr :ptr :u32 :u32 :u32]
                :mixed                [:ptr "fff_search_mixed" :ptr :ptr :ptr :u32 :u32 :u32 :i32 :u32]
                :glob                 [:ptr "fff_glob" :ptr :ptr :ptr :u32 :u32 :u32]
-               :grep                 [:ptr "fff_live_grep" :ptr :ptr :i8 :i64 :u32 :bool :u32 :u32 :i64 :u32 :u32 :bool]
+               :grep                 [:ptr "fff_live_grep_ex" :ptr :ptr :i8 :i64 :u32 :bool :u32 :u32 :i64 :bool :u32 :u32 :bool]
                :scan                 [:ptr "fff_scan_files" :ptr]
                :wait-scan            [:ptr "fff_wait_for_scan" :ptr :i64]
                :rescan-blocking      [:ptr "fff_rescan_blocking" :ptr :i64]
@@ -450,19 +450,25 @@
 (defn grep
   "Content search. `:mode` is `:plain` (default), `:regex`, or `:fuzzy`.
    Other options mirror fff-c: max file size, matches/page limits, smart case,
-   context, definition classification, file pagination, and time budget."
+   context, definition classification, file pagination, and time budget.
+
+   `:time-budget-ms` alone starts to count only after the first matches, so a
+   query with no hits reads every candidate file. `:enforce-time-budget? true`
+   bounds that case too: the page stops at the budget and `:next-file-offset`
+   resumes at the first file it did not search."
   [^Fff fff {:keys [query mode max-file-size max-matches-per-file smart-case? file-offset
-                    page-limit time-budget-ms before-context after-context classify-definitions?]
+                    page-limit time-budget-ms enforce-time-budget? before-context after-context
+                    classify-definitions?]
              :or {mode :plain max-file-size 0 max-matches-per-file 0 smart-case? true
-                  file-offset 0 page-limit 50 time-budget-ms 0 before-context 0 after-context 0
-                  classify-definitions? false}}]
+                  file-offset 0 page-limit 50 time-budget-ms 0 enforce-time-budget? false
+                  before-context 0 after-context 0 classify-definitions? false}}]
   (let [mode* (case mode :regex 1 :fuzzy 2 0)]
     (with-open [arena (Arena/ofConfined)]
       (let [result (:handle (check-result
                              (invoke :grep (:handle fff) (temp-cstr arena query) (byte mode*)
                                      (long max-file-size) (int max-matches-per-file) (boolean smart-case?)
                                      (int file-offset) (int page-limit) (long time-budget-ms)
-                                     (int before-context) (int after-context) (boolean classify-definitions?))))]
+                                     (boolean enforce-time-budget?) (int before-context) (int after-context) (boolean classify-definitions?))))]
         (try
           (let [n (invoke :grep-count result)]
             {:matches (vec (for [i (range n)] (grep-match (invoke :grep-match result (int i)))))
