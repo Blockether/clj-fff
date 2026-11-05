@@ -13,6 +13,7 @@
       { "returnType": "void*",    "parameterTypes": ["void*", "void*", "void*"] },
       { "returnType": "void*",    "parameterTypes": ["void*", "jint"] },
       { "returnType": "void*",    "parameterTypes": ["void*", "jlong"] },
+      { "returnType": "void*",    "parameterTypes": ["void*", "void*", "jlong"] },
       { "returnType": "jint",     "parameterTypes": ["void*"] },
       { "returnType": "jlong",    "parameterTypes": ["void*"] },
       { "returnType": "jboolean", "parameterTypes": ["void*"] },

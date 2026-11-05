@@ -244,6 +244,33 @@
           (is (= 10000 (:total-files-searched unbounded)))
           (is (zero? (:next-file-offset unbounded))))))))
 
+(deftest refresh-paths-shows-own-writes-without-a-rescan
+  ;; vis#442: the read-your-writes `rescan!` of a large tree waited for the whole
+  ;; content index, so it timed out at 30 s after every write.
+  (let [^File dir (temp-dir "fff-refresh")
+        edited (io/file dir "edited.txt")
+        removed (io/file dir "removed.txt")
+        added (io/file dir "nested/added.txt")]
+    (spit edited "old text\n")
+    (spit removed "removed marker\n")
+    (with-open [^com.blockether.fff.Fff idx (fff/create {:base-path (str dir)
+                                                         :watch? false
+                                                         :enable-content-indexing? true})]
+      (is (fff/wait-for-scan idx 30000))
+      (spit edited "fresh edit\n")
+      (io/make-parents added)
+      (spit added "fresh file\n")
+      (io/delete-file removed)
+      (is (true? (fff/refresh-paths! idx [(str edited) (str added) (str removed)] 10000)))
+      (testing "a repeated or empty refresh changes nothing"
+        (is (true? (fff/refresh-paths! idx [(str edited) (str added) (str removed)] 10000)))
+        (is (true? (fff/refresh-paths! idx [] 10000))))
+      (let [hits (fn [query] (set (map :relative-path (:matches (fff/grep idx {:query query})))))]
+        (is (= #{"edited.txt"} (hits "fresh edit")))
+        (is (= #{"nested/added.txt"} (hits "fresh file")))
+        (is (= #{} (hits "removed marker")))
+        (is (= #{} (hits "old text")))))))
+
 (deftest list-directory-without-an-index
   (testing "stateless listing: bounded depth, ignore-aware, dotfiles on request"
     (let [^File dir (temp-dir "fff-list")]

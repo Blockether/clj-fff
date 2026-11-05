@@ -55,6 +55,7 @@
                :scan                 [:ptr "fff_scan_files" :ptr]
                :wait-scan            [:ptr "fff_wait_for_scan" :ptr :i64]
                :rescan-blocking      [:ptr "fff_rescan_blocking" :ptr :i64]
+               :refresh-paths        [:ptr "fff_refresh_paths" :ptr :ptr :i64]
                :progress             [:ptr "fff_get_scan_progress" :ptr]
                :base-path            [:ptr "fff_get_base_path" :ptr]
                :track-query          [:ptr "fff_track_query" :ptr :ptr :ptr]
@@ -276,6 +277,21 @@
   ([fff] (rescan! fff 30000))
   ([^Fff fff timeout-ms]
    (pos? (long (:int (check-result (invoke :rescan-blocking (:handle fff) (long timeout-ms))))))))
+
+(defn refresh-paths!
+  "Apply the changes at `paths` (absolute paths) now and BLOCK until `search`/`grep`
+  see them. Returns false on timeout.
+
+  Read-your-writes after your own writes, without `rescan!`: it costs a stat and a
+  read for each path, and it neither walks the tree nor waits for the content index.
+  A deleted path leaves the index, and a new directory is indexed. An ignore-file
+  change starts a full rescan, and the call waits for its walk."
+  ([fff paths] (refresh-paths! fff paths 30000))
+  ([^Fff fff paths timeout-ms]
+   (with-open [arena (Arena/ofConfined)]
+     (pos? (long (:int (check-result (invoke :refresh-paths (:handle fff)
+                                             (temp-cstr arena (lines-cstr paths))
+                                             (long timeout-ms)))))))))
 
 (defn refresh-git-status! [^Fff fff]
   (:int (check-result (invoke :refresh-git-status (:handle fff)))))
