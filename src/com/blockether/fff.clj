@@ -213,9 +213,10 @@
             enable-fs-root-scanning? enable-home-dir-scanning? follow-symlinks?
             respect-ignore-files? custom-ignore-filenames exclude-globs unignore-globs]
      :or {base-path (System/getProperty "user.dir")
-          ;; OFF by default: fff's mmap cache SIGBUSes the whole host
-          ;; process when a cached file is modified concurrently (vis runs
-          ;; fff in-process). Upstream's own recommendation over PR #626.
+          ;; OFF by default. Since fff v0.11.0-blockether.10 grep reads each
+          ;; file and maps nothing, so this key has no effect on the fork.
+          ;; Before, a mapping of a file that became shorter raised SIGBUS
+          ;; and ended the host process.
           enable-mmap-cache? false
           enable-content-indexing? true
           watch? false

@@ -271,6 +271,21 @@
         (is (= #{} (hits "removed marker")))
         (is (= #{} (hits "old text")))))))
 
+(deftest grep-reads-a-file-that-another-program-made-shorter
+  ;; fff mapped a large file and kept the mapping. After a program made the file
+  ;; shorter, the next grep read past the new end and SIGBUS ended the JVM.
+  (let [^File dir (temp-dir "fff-shorter")
+        target (io/file dir "notes.md")]
+    (spit target (str/join (repeat 4096 "needle before the change\n")))
+    (with-open [^com.blockether.fff.Fff idx (fff/create {:base-path (str dir)
+                                                         :watch? false
+                                                         :enable-content-indexing? true})]
+      (is (fff/wait-for-scan idx 30000))
+      (is (seq (:matches (fff/grep idx {:query "needle" :page-limit 10}))))
+      (spit target "needle after\n")
+      (is (= ["needle after"]
+             (mapv :line-content (:matches (fff/grep idx {:query "needle" :page-limit 10}))))))))
+
 (deftest list-directory-without-an-index
   (testing "stateless listing: bounded depth, ignore-aware, dotfiles on request"
     (let [^File dir (temp-dir "fff-list")]
