@@ -15,13 +15,15 @@
       { "returnType": "void*",    "parameterTypes": ["void*", "jlong"] },
       { "returnType": "void*",    "parameterTypes": ["void*", "void*", "jlong"] },
       { "returnType": "jint",     "parameterTypes": ["void*"] },
+      { "returnType": "jint",     "parameterTypes": ["void*", "void*"] },
       { "returnType": "jlong",    "parameterTypes": ["void*"] },
       { "returnType": "jboolean", "parameterTypes": ["void*"] },
       { "returnType": "void*",    "parameterTypes": ["void*", "jint", "jboolean", "jboolean", "jboolean"] },
       { "returnType": "void*",    "parameterTypes": ["void*", "jint", "jboolean", "jboolean", "jboolean", "void*", "void*", "void*"] },
-      { "returnType": "void*",    "parameterTypes": ["void*", "void*", "void*", "jint", "jint", "jint"] },
+      { "returnType": "void*",    "parameterTypes": ["void*", "void*", "void*", "jint", "jint", "jint", "void*"] },
       { "returnType": "void*",    "parameterTypes": ["void*", "void*", "void*", "jint", "jint", "jint", "jint", "jint"] },
-      { "returnType": "void*",    "parameterTypes": ["void*", "void*", "jbyte", "jlong", "jint", "jboolean", "jint", "jint", "jlong", "jboolean", "jint", "jint", "jboolean"] }
+      { "returnType": "void*",    "parameterTypes": ["void*", "void*", "void*", "jint", "jint", "jint", "jint", "jint", "void*"] },
+      { "returnType": "void*",    "parameterTypes": ["void*", "void*", "jbyte", "jlong", "jint", "jboolean", "jint", "jint", "jlong", "jboolean", "jint", "jint", "jboolean", "void*"] }
     ],
     "upcalls": []
   }

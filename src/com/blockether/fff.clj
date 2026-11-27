@@ -47,11 +47,12 @@
                :free-mixed           [nil  "fff_free_mixed_search_result" :ptr]
                :free-grep            [nil  "fff_free_grep_result" :ptr]
                :free-progress        [nil  "fff_free_scan_progress" :ptr]
-               :search               [:ptr "fff_search" :ptr :ptr :ptr :u32 :u32 :u32 :i32 :u32]
-               :directories          [:ptr "fff_search_directories" :ptr :ptr :ptr :u32 :u32 :u32]
+               :search               [:ptr "fff_search_in_directory" :ptr :ptr :ptr :u32 :u32 :u32 :i32 :u32 :ptr]
+               :directories          [:ptr "fff_search_directories_in_directory" :ptr :ptr :ptr :u32 :u32 :u32 :ptr]
                :mixed                [:ptr "fff_search_mixed" :ptr :ptr :ptr :u32 :u32 :u32 :i32 :u32]
-               :glob                 [:ptr "fff_glob" :ptr :ptr :ptr :u32 :u32 :u32]
-               :grep                 [:ptr "fff_live_grep_ex" :ptr :ptr :i8 :i64 :u32 :bool :u32 :u32 :i64 :bool :u32 :u32 :bool]
+               :glob                 [:ptr "fff_glob_in_directory" :ptr :ptr :ptr :u32 :u32 :u32 :ptr]
+               :grep                 [:ptr "fff_live_grep_in_directory" :ptr :ptr :i8 :i64 :u32 :bool :u32 :u32 :i64 :bool :u32 :u32 :bool :ptr]
+                :contains-directory  [:u32 "fff_contains_directory" :ptr :ptr]
                :scan                 [:ptr "fff_scan_files" :ptr]
                :wait-scan            [:ptr "fff_wait_for_scan" :ptr :i64]
                :rescan-blocking      [:ptr "fff_rescan_blocking" :ptr :i64]
@@ -347,25 +348,31 @@
 
 (defn search
   "Fuzzy path search. Options: `:query`, `:current-file`, `:max-threads`,
-   `:page-index`, `:page-size`, `:combo-boost-multiplier`, `:min-combo-count`."
-  [^Fff fff {:keys [query current-file max-threads page-index page-size combo-boost-multiplier min-combo-count]
+   `:page-index`, `:page-size`, `:combo-boost-multiplier`, `:min-combo-count`.
+   `:directory` limits the query to a literal directory relative to the index base.
+   Result paths stay relative to the index base."
+  [^Fff fff {:keys [query directory current-file max-threads page-index page-size combo-boost-multiplier min-combo-count]
              :or {query "" max-threads 0 page-index 0 page-size 100 combo-boost-multiplier 100 min-combo-count 3}}]
   (with-open [arena (Arena/ofConfined)]
     (collect-search (:handle (check-result
                               (invoke :search (:handle fff)
                                       (temp-cstr arena query) (temp-cstr arena current-file)
                                       (int max-threads) (int page-index) (int page-size)
-                                      (int combo-boost-multiplier) (int min-combo-count)))))))
+                                      (int combo-boost-multiplier) (int min-combo-count)
+                                      (temp-cstr arena directory)))))))
 
 (defn glob
-  "Glob-only path search. Options: `:pattern`, `:current-file`, `:max-threads`, `:page-index`, `:page-size`."
-  [^Fff fff {:keys [pattern current-file max-threads page-index page-size]
+  "Glob-only path search. Options: `:pattern`, `:current-file`, `:max-threads`, `:page-index`, `:page-size`.
+   `:directory` limits the query to a literal directory relative to the index base.
+   Result paths stay relative to the index base."
+  [^Fff fff {:keys [pattern directory current-file max-threads page-index page-size]
              :or {max-threads 0 page-index 0 page-size 100}}]
   (with-open [arena (Arena/ofConfined)]
     (collect-search (:handle (check-result
                               (invoke :glob (:handle fff)
                                       (temp-cstr arena pattern) (temp-cstr arena current-file)
-                                      (int max-threads) (int page-index) (int page-size)))))))
+                                      (int max-threads) (int page-index) (int page-size)
+                                      (temp-cstr arena directory)))))))
 
 (defn- directory-path [path]
   (if (and (seq path) (.endsWith ^String path "/"))
@@ -387,16 +394,25 @@
     (finally
       (invoke :free-directories result))))
 
+(defn contains-directory?
+  "True when the index contains a live entry for the literal relative directory."
+  [^Fff fff directory]
+  (with-open [arena (Arena/ofConfined)]
+    (pos? (long (invoke :contains-directory (:handle fff) (temp-cstr arena directory))))))
+
 (defn search-directories
   "Fuzzy directory search over fff's live directory index. Options: `:query`,
-   `:current-file`, `:max-threads`, `:page-index`, and `:page-size`."
-  [^Fff fff {:keys [query current-file max-threads page-index page-size]
+   `:current-file`, `:max-threads`, `:page-index`, and `:page-size`.
+   `:directory` limits the query to a literal directory relative to the index base.
+   Result paths stay relative to the index base."
+  [^Fff fff {:keys [query directory current-file max-threads page-index page-size]
              :or {query "" max-threads 0 page-index 0 page-size 100}}]
   (with-open [arena (Arena/ofConfined)]
     (collect-directories (:handle (check-result
                                    (invoke :directories (:handle fff)
                                            (temp-cstr arena query) (temp-cstr arena current-file)
-                                           (int max-threads) (int page-index) (int page-size)))))))
+                                           (int max-threads) (int page-index) (int page-size)
+                                           (temp-cstr arena directory)))))))
 
 (defn- mixed-item [^MemorySegment item]
   (let [directory? (native-bool (invoke :mixed-directory? item))
@@ -472,8 +488,10 @@
    `:time-budget-ms` alone starts to count only after the first matches, so a
    query with no hits reads every candidate file. `:enforce-time-budget? true`
    bounds that case too: the page stops at the budget and `:next-file-offset`
-   resumes at the first file it did not search."
-  [^Fff fff {:keys [query mode max-file-size max-matches-per-file smart-case? file-offset
+   resumes at the first file it did not search.
+   `:directory` limits the query to a literal directory relative to the index base.
+   Result paths stay relative to the index base."
+  [^Fff fff {:keys [query directory mode max-file-size max-matches-per-file smart-case? file-offset
                     page-limit time-budget-ms enforce-time-budget? before-context after-context
                     classify-definitions?]
              :or {mode :plain max-file-size 0 max-matches-per-file 0 smart-case? true
@@ -485,7 +503,8 @@
                              (invoke :grep (:handle fff) (temp-cstr arena query) (byte mode*)
                                      (long max-file-size) (int max-matches-per-file) (boolean smart-case?)
                                      (int file-offset) (int page-limit) (long time-budget-ms)
-                                     (boolean enforce-time-budget?) (int before-context) (int after-context) (boolean classify-definitions?))))]
+                                     (boolean enforce-time-budget?) (int before-context) (int after-context) (boolean classify-definitions?)
+                                     (temp-cstr arena directory))))]
         (try
           (let [n (invoke :grep-count result)]
             {:matches (vec (for [i (range n)] (grep-match (invoke :grep-match result (int i)))))

@@ -62,6 +62,24 @@
         (is (some #(= "alpha.clj" (:relative-path %)) (:items (fff/glob idx {:pattern "*.clj"}))))
         (is (some #(= "alpha.clj" (:relative-path %)) (:matches (fff/grep idx {:query "defn" :page-limit 10}))))))))
 
+(deftest literal-directory-scope
+  (let [dir (temp-dir "fff-scope")
+        scope "space [x]"
+        rel (str scope "/child/file.txt")]
+    (doseq [path [rel "space [x]2/child/file.txt" "other/space [x]/file.txt"]
+            :let [file (io/file dir path)]]
+      (io/make-parents file)
+      (spit file "/src/\n"))
+    (with-open [^com.blockether.fff.Fff idx (fff/create {:base-path (str dir) :ai-mode? true})]
+      (is (fff/wait-for-scan idx 30000))
+      (is (fff/contains-directory? idx scope))
+      (is (not (fff/contains-directory? idx "space")))
+      (is (= [rel] (mapv :relative-path (:items (fff/search idx {:query "child/file" :directory scope})))))
+      (is (= [rel] (mapv :relative-path (:items (fff/glob idx {:pattern "child/**" :directory scope})))))
+      (is (= [(str scope "/child")]
+             (mapv :relative-path (:items (fff/search-directories idx {:directory scope})))))
+      (is (= [rel] (mapv :relative-path (:matches (fff/grep idx {:query "/src/" :directory scope}))))))))
+
 (deftest directory-and-mixed-searches
   (testing "directory searches retain empty directories and mixed searches preserve item kinds"
     (let [^File dir (temp-dir "fff-directories")]
